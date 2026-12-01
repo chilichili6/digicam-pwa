@@ -13,6 +13,8 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
+  <div class="screen-flash-overlay" id="screen-flash-overlay"></div>
+
   <div class="app-shell">
     <!-- Επιλογή Μοντέλου Κάμερας -->
     <section class="presets-bar" id="presets-bar" aria-label="Μοντέλα Κάμερας">
@@ -33,6 +35,7 @@
           <span class="cam-model" id="cam-model">DIGITAL IXUS 70 // SD1000</span>
         </div>
         <div class="status-group">
+          <span class="rec-timer" id="rec-timer" hidden>00:00</span>
           <span class="rec-dot" id="rec-dot"></span>
           <span class="cam-spec" id="cam-spec">7.1MP CCD</span>
         </div>
@@ -52,11 +55,22 @@
       </div>
     </div>
 
-    <!-- Κουμπιά ελέγχου όταν είναι ενεργή η Live Κάμερα -->
-    <section class="live-controls" id="live-controls" hidden>
-      <button type="button" id="snap-btn" class="btn shutter">Λήψη Φωτό</button>
-      <button type="button" id="flip-btn" class="btn ghost">Πίσω/Μπροστά</button>
-      <button type="button" id="stop-cam-btn" class="btn ghost">Κλείσιμο</button>
+    <!-- Κουμπιά ελέγχου Live Κάμερας (Mode Photo/Video, Flash, Κλείστρο, Flip) -->
+    <section class="live-panel" id="live-panel" hidden>
+      <div class="live-top-row">
+        <div class="mode-switch">
+          <button type="button" class="mode-btn active" id="mode-photo-btn" data-capture-mode="photo">PHOTO</button>
+          <button type="button" class="mode-btn" id="mode-video-btn" data-capture-mode="video">VIDEO</button>
+        </div>
+
+        <button type="button" class="flash-btn" id="flash-btn">FLASH: OFF</button>
+      </div>
+
+      <div class="live-actions-row">
+        <button type="button" id="shutter-btn" class="btn shutter">Λήψη Φωτό</button>
+        <button type="button" id="flip-btn" class="btn ghost">Πίσω/Μπροστά</button>
+        <button type="button" id="stop-cam-btn" class="btn ghost">Κλείσιμο</button>
+      </div>
     </section>
 
     <!-- Αναλυτικές Ρυθμίσεις Εικόνας -->

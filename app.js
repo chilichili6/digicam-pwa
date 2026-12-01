@@ -5,14 +5,19 @@ const ctx = canvas.getContext('2d', { willReadFrequently: true });
 const placeholder = document.getElementById('placeholder');
 const saveBtn = document.getElementById('save-btn');
 const presetButtons = document.querySelectorAll('.preset-chip');
+const screenFlashOverlay = document.getElementById('screen-flash-overlay');
 
-// Live camera elements
+// Live camera & capture controls
 const liveCamBtn = document.getElementById('live-cam-btn');
-const liveControls = document.getElementById('live-controls');
-const snapBtn = document.getElementById('snap-btn');
+const livePanel = document.getElementById('live-panel');
+const modePhotoBtn = document.getElementById('mode-photo-btn');
+const modeVideoBtn = document.getElementById('mode-video-btn');
+const flashBtn = document.getElementById('flash-btn');
+const shutterBtn = document.getElementById('shutter-btn');
 const flipBtn = document.getElementById('flip-btn');
 const stopCamBtn = document.getElementById('stop-cam-btn');
 const recDot = document.getElementById('rec-dot');
+const recTimer = document.getElementById('rec-timer');
 
 // Στοιχεία πλαισίου μηχανής
 const chassis = document.getElementById('camera-chassis');
@@ -46,8 +51,19 @@ const valLabels = {
 const dateCheckbox = document.getElementById('datestamp');
 
 let currentBitmap = null;
+let lastVideoBlob = null;
 let mediaStream = null;
-let facingMode = 'environment'; // 'environment' = πίσω κάμερα, 'user' = μπροστινή
+let facingMode = 'environment';
+let captureMode = 'photo'; // 'photo' | 'video'
+const FLASH_MODES = ['OFF', 'SCREEN', 'BOOST'];
+let flashIndex = 0;
+
+// Video recording state
+let mediaRecorder = null;
+let recordedChunks = [];
+let isRecording = false;
+let recordStartTime = 0;
+let timerInterval = null;
 
 // 7 Camera Profiles
 const CAMERA_PRESETS = {
@@ -188,6 +204,46 @@ if ('serviceWorker' in navigator) {
   });
 }
 
+// --- Helper: Trigger Screen Flash ---
+function triggerScreenFlash() {
+  screenFlashOverlay.classList.add('active');
+  setTimeout(() => {
+    screenFlashOverlay.classList.remove('active');
+  }, 190);
+}
+
+// --- Video Timer Helpers ---
+function formatElapsed(ms) {
+  const totalSec = Math.floor(ms / 1000);
+  const mins = String(Math.floor(totalSec / 60)).padStart(2, '0');
+  const secs = String(totalSec % 60).padStart(2, '0');
+  return `${mins}:${secs}`;
+}
+
+function startTimer() {
+  recordStartTime = Date.now();
+  recTimer.textContent = '00:00';
+  recTimer.hidden = false;
+  recDot.classList.add('recording');
+  shutterBtn.classList.add('recording');
+  shutterBtn.textContent = 'Stop REC';
+
+  timerInterval = setInterval(() => {
+    recTimer.textContent = formatElapsed(Date.now() - recordStartTime);
+  }, 250);
+}
+
+function stopTimer() {
+  if (timerInterval) {
+    clearInterval(timerInterval);
+    timerInterval = null;
+  }
+  recTimer.hidden = true;
+  recDot.classList.remove('recording');
+  shutterBtn.classList.remove('recording');
+  shutterBtn.textContent = captureMode === 'video' ? 'Έναρξη REC' : 'Λήψη Φωτό';
+}
+
 // --- Live Camera Functions ---
 async function startLiveCamera() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -201,10 +257,10 @@ async function startLiveCamera() {
     mediaStream = await navigator.mediaDevices.getUserMedia({
       video: {
         facingMode: { ideal: facingMode },
-        width: { ideal: 1600 },
-        height: { ideal: 1200 }
+        width: { ideal: 1280 },
+        height: { ideal: 960 }
       },
-      audio: false
+      audio: captureMode === 'video'
     });
 
     liveVideo.srcObject = mediaStream;
@@ -212,21 +268,28 @@ async function startLiveCamera() {
     liveVideo.style.display = 'block';
     canvas.style.display = 'none';
     placeholder.style.display = 'none';
-    liveControls.hidden = false;
+    livePanel.hidden = false;
     recDot.classList.add('live-rec');
+    updateShutterLabel();
   } catch (err) {
     alert('Δεν δόθηκε πρόσβαση στην κάμερα ή δεν βρέθηκε κάμερα.');
   }
 }
 
 function stopLiveCamera(restoreCanvas = true) {
+  if (isRecording && mediaRecorder && mediaRecorder.state !== 'inactive') {
+    mediaRecorder.stop();
+  }
+  isRecording = false;
+  stopTimer();
+
   if (mediaStream) {
     mediaStream.getTracks().forEach((track) => track.stop());
     mediaStream = null;
   }
   liveVideo.srcObject = null;
   liveVideo.style.display = 'none';
-  liveControls.hidden = true;
+  livePanel.hidden = true;
   recDot.classList.remove('live-rec');
 
   if (restoreCanvas && currentBitmap) {
@@ -236,8 +299,22 @@ function stopLiveCamera(restoreCanvas = true) {
   }
 }
 
-async function captureFrame() {
+function updateShutterLabel() {
+  if (isRecording) {
+    shutterBtn.textContent = 'Stop REC';
+    return;
+  }
+  shutterBtn.textContent = captureMode === 'video' ? 'Έναρξη REC' : 'Λήψη Φωτό';
+}
+
+async function capturePhotoFrame() {
   if (!mediaStream || !liveVideo.videoWidth) return;
+
+  const currentFlash = FLASH_MODES[flashIndex];
+  if (currentFlash === 'SCREEN') {
+    triggerScreenFlash();
+    await new Promise((r) => setTimeout(r, 110));
+  }
 
   const snapCanvas = document.createElement('canvas');
   snapCanvas.width = liveVideo.videoWidth;
@@ -254,21 +331,119 @@ async function captureFrame() {
   stopLiveCamera(false);
 
   if (blob) {
+    lastVideoBlob = null;
     currentBitmap = await createImageBitmap(blob);
     canvas.style.display = 'block';
     saveBtn.disabled = false;
-    renderImage();
+    renderImage({ flashBoost: currentFlash === 'BOOST' });
   }
 }
+
+function startVideoRecording() {
+  if (!mediaStream || typeof MediaRecorder === 'undefined') {
+    alert('Η εγγραφή βίντεο δεν υποστηρίζεται σε αυτόν τον browser.');
+    return;
+  }
+
+  const currentFlash = FLASH_MODES[flashIndex];
+  if (currentFlash === 'SCREEN') {
+    screenFlashOverlay.style.opacity = '0.25';
+  }
+
+  recordedChunks = [];
+  const mimeCandidates = [
+    'video/mp4;codecs=avc1',
+    'video/mp4',
+    'video/webm;codecs=vp9',
+    'video/webm'
+  ];
+  const selectedMime = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || '';
+
+  try {
+    mediaRecorder = selectedMime
+      ? new MediaRecorder(mediaStream, { mimeType: selectedMime })
+      : new MediaRecorder(mediaStream);
+  } catch (e) {
+    mediaRecorder = new MediaRecorder(mediaStream);
+  }
+
+  mediaRecorder.ondataavailable = (event) => {
+    if (event.data && event.data.size > 0) {
+      recordedChunks.push(event.data);
+    }
+  };
+
+  mediaRecorder.onstop = () => {
+    screenFlashOverlay.style.opacity = '';
+    const blobType = mediaRecorder.mimeType || 'video/mp4';
+    lastVideoBlob = new Blob(recordedChunks, { type: blobType });
+    currentBitmap = null;
+    saveBtn.disabled = false;
+    stopLiveCamera(false);
+    placeholder.style.display = 'block';
+    placeholder.textContent = 'Το βίντεο είναι έτοιμο! Πάτα «Αποθήκευση» για να το σώσεις.';
+  };
+
+  mediaRecorder.start(250);
+  isRecording = true;
+  startTimer();
+}
+
+function stopVideoRecording() {
+  if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+    mediaRecorder.stop();
+  }
+  isRecording = false;
+  stopTimer();
+}
+
+// Mode & Flash buttons
+modePhotoBtn.addEventListener('click', () => {
+  if (isRecording) return;
+  captureMode = 'photo';
+  modePhotoBtn.classList.add('active');
+  modeVideoBtn.classList.remove('active');
+  updateShutterLabel();
+});
+
+modeVideoBtn.addEventListener('click', async () => {
+  if (isRecording) return;
+  captureMode = 'video';
+  modeVideoBtn.classList.add('active');
+  modePhotoBtn.classList.remove('active');
+  updateShutterLabel();
+  if (mediaStream) {
+    await startLiveCamera();
+  }
+});
+
+flashBtn.addEventListener('click', () => {
+  flashIndex = (flashIndex + 1) % FLASH_MODES.length;
+  const mode = FLASH_MODES[flashIndex];
+  flashBtn.textContent = `FLASH: ${mode}`;
+  flashBtn.classList.toggle('active-flash', mode !== 'OFF');
+});
+
+shutterBtn.addEventListener('click', () => {
+  if (captureMode === 'photo') {
+    capturePhotoFrame();
+  } else {
+    if (!isRecording) {
+      startVideoRecording();
+    } else {
+      stopVideoRecording();
+    }
+  }
+});
 
 liveCamBtn.addEventListener('click', startLiveCamera);
 
 flipBtn.addEventListener('click', () => {
+  if (isRecording) return;
   facingMode = facingMode === 'environment' ? 'user' : 'environment';
   startLiveCamera();
 });
 
-snapBtn.addEventListener('click', captureFrame);
 stopCamBtn.addEventListener('click', () => stopLiveCamera(true));
 
 // --- UI & Presets ---
@@ -328,6 +503,7 @@ uploadInput.addEventListener('change', async (e) => {
   if (!file) return;
 
   stopLiveCamera(false);
+  lastVideoBlob = null;
   currentBitmap = await createImageBitmap(file);
   placeholder.style.display = 'none';
   canvas.style.display = 'block';
@@ -337,8 +513,13 @@ uploadInput.addEventListener('change', async (e) => {
 });
 
 // --- Image Processing Pipeline ---
-function renderImage() {
+function renderImage(options = {}) {
   if (!currentBitmap) return;
+
+  const flashBoost = Boolean(options.flashBoost);
+  const effectiveExposure = settings.exposure + (flashBoost ? 14 : 0);
+  const effectiveContrast = settings.contrast + (flashBoost ? 10 : 0);
+  const effectiveBloom = Math.min(100, settings.bloom + (flashBoost ? 22 : 0));
 
   const targetW = 1600;
   const targetH = 1200;
@@ -359,8 +540,8 @@ function renderImage() {
   }
 
   // 1. Exposure, Contrast & Saturation
-  const brightnessPct = 100 + settings.exposure;
-  ctx.filter = `brightness(${brightnessPct}%) contrast(${settings.contrast}%) saturate(${settings.saturation}%)`;
+  const brightnessPct = 100 + effectiveExposure;
+  ctx.filter = `brightness(${brightnessPct}%) contrast(${effectiveContrast}%) saturate(${settings.saturation}%)`;
   ctx.drawImage(currentBitmap, sx, sy, sWidth, sHeight, 0, 0, targetW, targetH);
   ctx.filter = 'none';
 
@@ -413,7 +594,7 @@ function renderImage() {
   ctx.putImageData(imgData, 0, 0);
 
   // 4. Highlight Bloom
-  const bloomAmount = settings.bloom / 100;
+  const bloomAmount = effectiveBloom / 100;
   if (bloomAmount > 0) {
     const bloomCanvas = document.createElement('canvas');
     bloomCanvas.width = targetW;
@@ -459,28 +640,38 @@ function renderImage() {
   }
 }
 
-// --- Export / Save ---
-saveBtn.addEventListener('click', () => {
-  canvas.toBlob(async (blob) => {
-    if (!blob) return;
-    const filename = `${settings.brand}_${Date.now()}.jpg`;
-    const file = new File([blob], filename, { type: 'image/jpeg' });
+// --- Export / Save (Photo or Video) ---
+async function shareOrDownloadBlob(blob, filename) {
+  const file = new File([blob], filename, { type: blob.type });
 
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      try {
-        await navigator.share({ files: [file] });
-        return;
-      } catch (err) {
-        if (err.name === 'AbortError') return;
-      }
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file] });
+      return;
+    } catch (err) {
+      if (err.name === 'AbortError') return;
     }
+  }
 
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    a.click();
-    URL.revokeObjectURL(url);
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+saveBtn.addEventListener('click', () => {
+  if (lastVideoBlob) {
+    const ext = lastVideoBlob.type.includes('webm') ? 'webm' : 'mp4';
+    shareOrDownloadBlob(lastVideoBlob, `${settings.brand}_${Date.now()}.${ext}`);
+    return;
+  }
+
+  if (!currentBitmap) return;
+  canvas.toBlob((blob) => {
+    if (!blob) return;
+    shareOrDownloadBlob(blob, `${settings.brand}_${Date.now()}.jpg`);
   }, 'image/jpeg', settings.jpegQuality || 0.74);
 });
 

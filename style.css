@@ -23,6 +23,20 @@ body {
   padding-right: max(12px, env(safe-area-inset-right));
 }
 
+.screen-flash-overlay {
+  position: fixed;
+  inset: 0;
+  background: #fffbeb;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 999;
+  transition: opacity 0.08s ease-out;
+}
+
+.screen-flash-overlay.active {
+  opacity: 0.96;
+}
+
 .app-shell {
   width: 100%;
   max-width: 440px;
@@ -63,7 +77,7 @@ body {
   border-color: #ff9f0a;
 }
 
-/* Βασικό Σώμα & Πλαίσιο Μηχανής */
+/* Πλαίσιο Μηχανής */
 .camera-chassis {
   border-radius: 18px;
   padding: 12px 14px 11px;
@@ -114,6 +128,16 @@ body {
   gap: 6px;
 }
 
+.rec-timer {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(255, 59, 48, 0.2);
+  color: #ff453a;
+}
+
 .rec-dot {
   width: 7px;
   height: 7px;
@@ -126,6 +150,15 @@ body {
 .rec-dot.live-rec {
   background: #ff3b30;
   box-shadow: 0 0 8px #ff3b30;
+}
+
+.rec-dot.recording {
+  animation: pulseDot 0.9s infinite alternate;
+}
+
+@keyframes pulseDot {
+  from { transform: scale(1); opacity: 1; }
+  to { transform: scale(1.35); opacity: 0.45; }
 }
 
 .cam-spec {
@@ -180,14 +213,72 @@ canvas {
   padding: 20px;
 }
 
-/* Live Camera Controls */
-.live-controls {
+/* Live Panel */
+.live-panel {
+  background: #18181b;
+  border: 1px solid #2c2c32;
+  border-radius: 14px;
+  padding: 10px;
   display: flex;
+  flex-direction: column;
   gap: 8px;
 }
 
-.live-controls[hidden] {
+.live-panel[hidden] {
   display: none;
+}
+
+.live-top-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.mode-switch {
+  display: flex;
+  background: #101013;
+  padding: 3px;
+  border-radius: 9px;
+  border: 1px solid #2a2a30;
+}
+
+.mode-btn {
+  padding: 5px 11px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: #a1a1aa;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mode-btn.active {
+  background: #ff9f0a;
+  color: #000000;
+}
+
+.flash-btn {
+  padding: 6px 11px;
+  border-radius: 9px;
+  border: 1px solid #38383e;
+  background: #222227;
+  color: #f4f4f5;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.flash-btn.active-flash {
+  background: #facc15;
+  color: #000000;
+  border-color: #facc15;
+}
+
+.live-actions-row {
+  display: flex;
+  gap: 8px;
 }
 
 /* 1. Canon PowerShot SD1000 */
@@ -324,6 +415,11 @@ input[type="checkbox"] {
   background: #ff3b30;
   color: #ffffff;
   font-weight: 700;
+}
+
+.shutter.recording {
+  background: #ffffff;
+  color: #ff3b30;
 }
 
 .ghost {
