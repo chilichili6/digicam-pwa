@@ -35,6 +35,7 @@
           <span class="cam-model" id="cam-model">DIGITAL IXUS 70 // SD1000</span>
         </div>
         <div class="status-group">
+          <span class="batch-counter" id="batch-counter" hidden>1/1</span>
           <span class="rec-timer" id="rec-timer" hidden>00:00</span>
           <span class="rec-dot" id="rec-dot"></span>
           <span class="cam-spec" id="cam-spec">7.1MP CCD</span>
@@ -42,10 +43,10 @@
       </div>
 
       <div class="bezel-inner">
-        <main class="viewfinder">
+        <main class="viewfinder" id="viewfinder">
           <video id="live-video" playsinline autoplay muted></video>
           <canvas id="canvas"></canvas>
-          <p id="placeholder">Πάτα «Live Κάμερα» ή «Φωτογραφία» για λήψη</p>
+          <p id="placeholder">Πάτα «Live Κάμερα» ή «Φωτογραφίες» για λήψη</p>
         </main>
       </div>
 
@@ -55,7 +56,20 @@
       </div>
     </div>
 
-    <!-- Κουμπιά ελέγχου Live Κάμερας (Mode Photo/Video, Flash, Κλείστρο, Flip) -->
+    <!-- Μαζική Ουρά Φωτογραφιών (εμφανίζεται όταν υπάρχουν επιλεγμένες φωτό) -->
+    <section class="batch-bar" id="batch-bar" hidden>
+      <div class="batch-header">
+        <span id="batch-info">Ουρά: 0 φωτό</span>
+        <div class="batch-nav">
+          <button type="button" class="mini-btn" id="prev-photo-btn">◀</button>
+          <button type="button" class="mini-btn" id="next-photo-btn">▶</button>
+          <button type="button" class="mini-btn danger" id="clear-batch-btn">Καθαρισμός</button>
+        </div>
+      </div>
+      <div class="thumb-strip" id="thumb-strip"></div>
+    </section>
+
+    <!-- Κουμπιά ελέγχου Live Κάμερας -->
     <section class="live-panel" id="live-panel" hidden>
       <div class="live-top-row">
         <div class="mode-switch">
@@ -70,6 +84,36 @@
         <button type="button" id="shutter-btn" class="btn shutter">Λήψη Φωτό</button>
         <button type="button" id="flip-btn" class="btn ghost">Πίσω/Μπροστά</button>
         <button type="button" id="stop-cam-btn" class="btn ghost">Κλείσιμο</button>
+      </div>
+    </section>
+
+    <!-- Προσανατολισμός & Crop -->
+    <section class="framing-panel">
+      <div class="framing-top">
+        <span class="panel-label">Κάδρο & Crop</span>
+        <div class="orient-switch">
+          <button type="button" class="orient-btn active" data-orient="landscape">Landscape 4:3</button>
+          <button type="button" class="orient-btn" data-orient="portrait">Κάθετη 3:4</button>
+          <button type="button" class="orient-btn" data-orient="auto">Auto</button>
+        </div>
+      </div>
+
+      <div class="crop-grid">
+        <label class="control-item">
+          <div class="label-head"><span>Crop Zoom</span><span id="val-zoom">1.0x</span></div>
+          <input type="range" id="crop-zoom" min="100" max="250" value="100" />
+        </label>
+        <label class="control-item">
+          <div class="label-head"><span>Crop X</span><span id="val-pan-x">0%</span></div>
+          <input type="range" id="crop-pan-x" min="-100" max="100" value="0" />
+        </label>
+        <label class="control-item">
+          <div class="label-head"><span>Crop Y</span><span id="val-pan-y">0%</span></div>
+          <input type="range" id="crop-pan-y" min="-100" max="100" value="0" />
+        </label>
+        <div class="control-item reset-wrap">
+          <button type="button" class="mini-btn" id="reset-crop-btn">Reset Crop</button>
+        </div>
       </div>
     </section>
 
@@ -114,10 +158,10 @@
     <footer class="actions">
       <button type="button" id="live-cam-btn" class="btn live-btn">Live Κάμερα</button>
       <label class="btn primary">
-        Φωτογραφία
-        <input type="file" id="upload" accept="image/*" hidden />
+        Φωτογραφίες
+        <input type="file" id="upload" accept="image/*" multiple hidden />
       </label>
-      <button type="button" id="save-btn" class="btn secondary" disabled>Αποθήκευση</button>
+      <button type="button" id="save-btn" class="btn secondary" disabled>Save</button>
     </footer>
   </div>
 

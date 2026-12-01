@@ -18,7 +18,7 @@ body {
   display: flex;
   justify-content: center;
   padding-top: max(12px, env(safe-area-inset-top));
-  padding-bottom: max(14px, env(safe-area-inset-bottom));
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
   padding-left: max(12px, env(safe-area-inset-left));
   padding-right: max(12px, env(safe-area-inset-right));
 }
@@ -42,7 +42,7 @@ body {
   max-width: 440px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 11px;
 }
 
 /* Presets Bar */
@@ -53,10 +53,7 @@ body {
   padding: 2px 0;
   scrollbar-width: none;
 }
-
-.presets-bar::-webkit-scrollbar {
-  display: none;
-}
+.presets-bar::-webkit-scrollbar { display: none; }
 
 .preset-chip {
   flex: 0 0 auto;
@@ -94,38 +91,22 @@ body {
   letter-spacing: 0.6px;
 }
 
-.chassis-top {
-  margin-bottom: 8px;
-}
+.chassis-top { margin-bottom: 8px; }
+.chassis-bottom { margin-top: 8px; opacity: 0.85; font-size: 10px; }
 
-.chassis-bottom {
-  margin-top: 8px;
-  opacity: 0.85;
+.brand-group { display: flex; flex-direction: column; gap: 1px; }
+.cam-brand { font-weight: 800; font-size: 13px; letter-spacing: 1.2px; }
+.cam-model { font-size: 10px; opacity: 0.8; font-weight: 600; }
+
+.status-group { display: flex; align-items: center; gap: 6px; }
+
+.batch-counter {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 10px;
-}
-
-.brand-group {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-
-.cam-brand {
-  font-weight: 800;
-  font-size: 13px;
-  letter-spacing: 1.2px;
-}
-
-.cam-model {
-  font-size: 10px;
-  opacity: 0.8;
-  font-weight: 600;
-}
-
-.status-group {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.32);
 }
 
 .rec-timer {
@@ -174,18 +155,28 @@ body {
   padding: 6px;
   border-radius: 12px;
   box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.85);
+  display: flex;
+  justify-content: center;
 }
 
 .viewfinder {
   position: relative;
   width: 100%;
   aspect-ratio: 4 / 3;
+  max-height: 330px;
   background: #050505;
   border-radius: 7px;
   overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
+  transition: all 0.2s ease;
+}
+
+.viewfinder.portrait-frame {
+  width: auto;
+  height: 310px;
+  aspect-ratio: 3 / 4;
 }
 
 #live-video {
@@ -213,6 +204,74 @@ canvas {
   padding: 20px;
 }
 
+/* Batch Queue Bar */
+.batch-bar {
+  background: #18181b;
+  border: 1px solid #2c2c32;
+  border-radius: 12px;
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.batch-bar[hidden] { display: none; }
+
+.batch-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: #e4e4e7;
+}
+
+.batch-nav {
+  display: flex;
+  gap: 6px;
+}
+
+.mini-btn {
+  padding: 5px 9px;
+  border-radius: 7px;
+  border: 1px solid #38383e;
+  background: #242429;
+  color: #f4f4f5;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mini-btn.danger {
+  border-color: rgba(255, 69, 58, 0.45);
+  color: #ff6961;
+}
+
+.thumb-strip {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+.thumb-strip::-webkit-scrollbar { display: none; }
+
+.thumb-item {
+  width: 44px;
+  height: 44px;
+  border-radius: 7px;
+  object-fit: cover;
+  border: 2px solid transparent;
+  flex: 0 0 auto;
+  opacity: 0.65;
+  cursor: pointer;
+}
+
+.thumb-item.active {
+  border-color: #ff9f0a;
+  opacity: 1;
+}
+
 /* Live Panel */
 .live-panel {
   background: #18181b;
@@ -224,9 +283,7 @@ canvas {
   gap: 8px;
 }
 
-.live-panel[hidden] {
-  display: none;
-}
+.live-panel[hidden] { display: none; }
 
 .live-top-row {
   display: flex;
@@ -281,14 +338,74 @@ canvas {
   gap: 8px;
 }
 
-/* 1. Canon PowerShot SD1000 */
+/* Framing & Crop Panel */
+.framing-panel {
+  background: #18181b;
+  border: 1px solid #2a2a2e;
+  padding: 11px 12px;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.framing-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.panel-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #e4e4e7;
+}
+
+.orient-switch {
+  display: flex;
+  gap: 4px;
+  background: #101013;
+  padding: 3px;
+  border-radius: 9px;
+  border: 1px solid #2a2a30;
+}
+
+.orient-btn {
+  padding: 4px 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #a1a1aa;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.orient-btn.active {
+  background: #ff9f0a;
+  color: #000000;
+}
+
+.crop-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 14px;
+}
+
+.reset-wrap {
+  justify-content: flex-end;
+  align-items: flex-end;
+}
+
+/* 7 Camera Themes */
 .theme-canon {
   background: linear-gradient(145deg, #d7d9dd 0%, #aeb2b8 50%, #c8ccd1 100%);
   color: #1c1c1e;
 }
 .theme-canon .cam-spec { background: #1c1c1e; color: #ff9f0a; }
 
-/* 2. Sony Cyber-shot DSC-T9 */
 .theme-sony {
   background: linear-gradient(145deg, #27272b 0%, #101012 55%, #1f1f24 100%);
   color: #f2f2f7;
@@ -297,28 +414,24 @@ canvas {
 .theme-sony .cam-brand { color: #e5c158; }
 .theme-sony .cam-spec { background: #e5c158; color: #000000; }
 
-/* 3. Fujifilm FinePix F30 */
 .theme-fuji {
   background: linear-gradient(145deg, #dfd7c8 0%, #b8ae9c 55%, #cfc6b4 100%);
   color: #1e241e;
 }
 .theme-fuji .cam-spec { background: #1b6e3c; color: #ffffff; }
 
-/* 4. Nikon Coolpix S200 */
 .theme-nikon {
   background: linear-gradient(145deg, #c7cbd1 0%, #8e939b 60%, #b3b7be 100%);
   color: #141416;
 }
 .theme-nikon .cam-spec { background: #d62828; color: #ffffff; }
 
-/* 5. Casio Exilim EX-Z75 */
 .theme-casio {
   background: linear-gradient(145deg, #f5f5f7 0%, #dcdce2 60%, #ededf0 100%);
   color: #1d1d1f;
 }
 .theme-casio .cam-spec { background: #007aff; color: #ffffff; }
 
-/* 6. Olympus Stylus 710 */
 .theme-olympus {
   background: linear-gradient(145deg, #cfd6de 0%, #8c96a4 55%, #b5bec9 100%);
   color: #121820;
@@ -326,7 +439,6 @@ canvas {
 }
 .theme-olympus .cam-spec { background: #1d4ed8; color: #ffffff; }
 
-/* 7. Kodak EasyShare C330 */
 .theme-kodak {
   background: linear-gradient(145deg, #2b2927 0%, #141312 58%, #22201e 100%);
   color: #f5f3ef;

@@ -1,4 +1,5 @@
 const uploadInput = document.getElementById('upload');
+const viewfinder = document.getElementById('viewfinder');
 const liveVideo = document.getElementById('live-video');
 const canvas = document.getElementById('canvas');
 const ctx = canvas.getContext('2d', { willReadFrequently: true });
@@ -6,6 +7,15 @@ const placeholder = document.getElementById('placeholder');
 const saveBtn = document.getElementById('save-btn');
 const presetButtons = document.querySelectorAll('.preset-chip');
 const screenFlashOverlay = document.getElementById('screen-flash-overlay');
+
+// Batch UI
+const batchBar = document.getElementById('batch-bar');
+const batchInfo = document.getElementById('batch-info');
+const batchCounter = document.getElementById('batch-counter');
+const thumbStrip = document.getElementById('thumb-strip');
+const prevPhotoBtn = document.getElementById('prev-photo-btn');
+const nextPhotoBtn = document.getElementById('next-photo-btn');
+const clearBatchBtn = document.getElementById('clear-batch-btn');
 
 // Live camera & capture controls
 const liveCamBtn = document.getElementById('live-cam-btn');
@@ -18,6 +28,17 @@ const flipBtn = document.getElementById('flip-btn');
 const stopCamBtn = document.getElementById('stop-cam-btn');
 const recDot = document.getElementById('rec-dot');
 const recTimer = document.getElementById('rec-timer');
+
+// Orientation & Crop controls
+const orientButtons = document.querySelectorAll('.orient-btn');
+const cropZoomSlider = document.getElementById('crop-zoom');
+const cropPanXSlider = document.getElementById('crop-pan-x');
+const cropPanYSlider = document.getElementById('crop-pan-y');
+const resetCropBtn = document.getElementById('reset-crop-btn');
+
+const valZoom = document.getElementById('val-zoom');
+const valPanX = document.getElementById('val-pan-x');
+const valPanY = document.getElementById('val-pan-y');
 
 // Στοιχεία πλαισίου μηχανής
 const chassis = document.getElementById('camera-chassis');
@@ -50,22 +71,32 @@ const valLabels = {
 
 const dateCheckbox = document.getElementById('datestamp');
 
-let currentBitmap = null;
+// Queue state: array of { bitmap, thumbUrl, name }
+let photoQueue = [];
+let activeQueueIndex = -1;
 let lastVideoBlob = null;
+
+// Camera & recording state
 let mediaStream = null;
 let facingMode = 'environment';
-let captureMode = 'photo'; // 'photo' | 'video'
+let captureMode = 'photo';
 const FLASH_MODES = ['OFF', 'SCREEN', 'BOOST'];
 let flashIndex = 0;
 
-// Video recording state
 let mediaRecorder = null;
 let recordedChunks = [];
 let isRecording = false;
 let recordStartTime = 0;
 let timerInterval = null;
 
-// 7 Camera Profiles
+// Framing state
+let orientationMode = 'landscape'; // 'landscape' | 'portrait' | 'auto'
+let cropState = {
+  zoom: 1.0,
+  panX: 0, // -1 .. +1
+  panY: 0  // -1 .. +1
+};
+
 const CAMERA_PRESETS = {
   canon_sd1000: {
     themeClass: 'theme-canon',
@@ -204,7 +235,119 @@ if ('serviceWorker' in navigator) {
   });
 }
 
-// --- Helper: Trigger Screen Flash ---
+function getActiveItem() {
+  if (activeQueueIndex >= 0 && activeQueueIndex < photoQueue.length) {
+    return photoQueue[activeQueueIndex];
+  }
+  return null;
+}
+
+function getEffectiveDimensions(bitmap) {
+  let usePortrait = orientationMode === 'portrait';
+  if (orientationMode === 'auto' && bitmap) {
+    usePortrait = bitmap.height > bitmap.width;
+  }
+  return usePortrait
+    ? { width: 1200, height: 1600, isPortrait: true }
+    : { width: 1600, height: 1200, isPortrait: false };
+}
+
+function syncViewfinderFrame(bitmap) {
+  const { isPortrait } = getEffectiveDimensions(bitmap);
+  viewfinder.classList.toggle('portrait-frame', isPortrait);
+}
+
+// --- Batch Queue Management ---
+function makeThumbnail(bitmap) {
+  const tCanvas = document.createElement('canvas');
+  tCanvas.width = 96;
+  tCanvas.height = 96;
+  const tCtx = tCanvas.getContext('2d');
+  tCtx.drawImage(bitmap, 0, 0, 96, 96);
+  return tCanvas.toDataURL('image/jpeg', 0.7);
+}
+
+async function addFilesToQueue(fileList) {
+  const files = Array.from(fileList || []).filter((f) => f.type.startsWith('image/'));
+  if (!files.length) return;
+
+  stopLiveCamera(false);
+  lastVideoBlob = null;
+
+  const firstNewIndex = photoQueue.length;
+
+  for (const file of files) {
+    const bitmap = await createImageBitmap(file);
+    const thumbUrl = makeThumbnail(bitmap);
+    photoQueue.push({
+      bitmap,
+      thumbUrl,
+      name: file.name.replace(/\.[^/.]+$/, '') || 'DIGI'
+    });
+  }
+
+  activeQueueIndex = firstNewIndex;
+  placeholder.style.display = 'none';
+  canvas.style.display = 'block';
+  saveBtn.disabled = false;
+
+  renderBatchUI();
+  renderCurrentPhoto();
+}
+
+function renderBatchUI() {
+  if (photoQueue.length === 0) {
+    batchBar.hidden = true;
+    batchCounter.hidden = true;
+    thumbStrip.innerHTML = '';
+    return;
+  }
+
+  batchBar.hidden = false;
+  batchCounter.hidden = false;
+  batchCounter.textContent = `${activeQueueIndex + 1}/${photoQueue.length}`;
+  batchInfo.textContent = `Ουρά: ${photoQueue.length} ${photoQueue.length === 1 ? 'φωτό' : 'φωτό'}`;
+
+  thumbStrip.innerHTML = '';
+  photoQueue.forEach((item, idx) => {
+    const img = document.createElement('img');
+    img.src = item.thumbUrl;
+    img.alt = item.name;
+    img.className = `thumb-item ${idx === activeQueueIndex ? 'active' : ''}`;
+    img.addEventListener('click', () => {
+      activeQueueIndex = idx;
+      renderBatchUI();
+      renderCurrentPhoto();
+    });
+    thumbStrip.appendChild(img);
+  });
+}
+
+prevPhotoBtn.addEventListener('click', () => {
+  if (!photoQueue.length) return;
+  activeQueueIndex = (activeQueueIndex - 1 + photoQueue.length) % photoQueue.length;
+  renderBatchUI();
+  renderCurrentPhoto();
+});
+
+nextPhotoBtn.addEventListener('click', () => {
+  if (!photoQueue.length) return;
+  activeQueueIndex = (activeQueueIndex + 1) % photoQueue.length;
+  renderBatchUI();
+  renderCurrentPhoto();
+});
+
+clearBatchBtn.addEventListener('click', () => {
+  photoQueue = [];
+  activeQueueIndex = -1;
+  canvas.style.display = 'none';
+  placeholder.style.display = 'block';
+  placeholder.textContent = 'Πάτα «Live Κάμερα» ή «Φωτογραφίες» για λήψη';
+  saveBtn.disabled = !lastVideoBlob;
+  renderBatchUI();
+});
+
+// --- Screen Flash & Timer ---
 function triggerScreenFlash() {
   screenFlashOverlay.classList.add('active');
   setTimeout(() => {
@@ -212,7 +355,6 @@ function triggerScreenFlash() {
   }, 190);
 }
 
-// --- Video Timer Helpers ---
 function formatElapsed(ms) {
   const totalSec = Math.floor(ms / 1000);
   const mins = String(Math.floor(totalSec / 60)).padStart(2, '0');
@@ -244,7 +386,7 @@ function stopTimer() {
   shutterBtn.textContent = captureMode === 'video' ? 'Έναρξη REC' : 'Λήψη Φωτό';
 }
 
-// --- Live Camera Functions ---
+// --- Live Camera & Video ---
 async function startLiveCamera() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     alert('Η live κάμερα απαιτεί HTTPS ή υποστηριζόμενο browser.');
@@ -252,6 +394,7 @@ async function startLiveCamera() {
   }
 
   stopLiveCamera(false);
+  syncViewfinderFrame(null);
 
   try {
     mediaStream = await navigator.mediaDevices.getUserMedia({
@@ -292,9 +435,9 @@ function stopLiveCamera(restoreCanvas = true) {
   livePanel.hidden = true;
   recDot.classList.remove('live-rec');
 
-  if (restoreCanvas && currentBitmap) {
+  if (restoreCanvas && getActiveItem()) {
     canvas.style.display = 'block';
-  } else if (restoreCanvas && !currentBitmap) {
+  } else if (restoreCanvas && !getActiveItem()) {
     placeholder.style.display = 'block';
   }
 }
@@ -331,11 +474,18 @@ async function capturePhotoFrame() {
   stopLiveCamera(false);
 
   if (blob) {
+    const bitmap = await createImageBitmap(blob);
     lastVideoBlob = null;
-    currentBitmap = await createImageBitmap(blob);
+    photoQueue.push({
+      bitmap,
+      thumbUrl: makeThumbnail(bitmap),
+      name: `SNAP_${photoQueue.length + 1}`
+    });
+    activeQueueIndex = photoQueue.length - 1;
     canvas.style.display = 'block';
     saveBtn.disabled = false;
-    renderImage({ flashBoost: currentFlash === 'BOOST' });
+    renderBatchUI();
+    renderCurrentPhoto({ flashBoost: currentFlash === 'BOOST' });
   }
 }
 
@@ -377,11 +527,13 @@ function startVideoRecording() {
     screenFlashOverlay.style.opacity = '';
     const blobType = mediaRecorder.mimeType || 'video/mp4';
     lastVideoBlob = new Blob(recordedChunks, { type: blobType });
-    currentBitmap = null;
+    photoQueue = [];
+    activeQueueIndex = -1;
+    renderBatchUI();
     saveBtn.disabled = false;
     stopLiveCamera(false);
     placeholder.style.display = 'block';
-    placeholder.textContent = 'Το βίντεο είναι έτοιμο! Πάτα «Αποθήκευση» για να το σώσεις.';
+    placeholder.textContent = 'Το βίντεο είναι έτοιμο! Πάτα «Save» για να το σώσεις.';
   };
 
   mediaRecorder.start(250);
@@ -397,7 +549,6 @@ function stopVideoRecording() {
   stopTimer();
 }
 
-// Mode & Flash buttons
 modePhotoBtn.addEventListener('click', () => {
   if (isRecording) return;
   captureMode = 'photo';
@@ -427,12 +578,10 @@ flashBtn.addEventListener('click', () => {
 shutterBtn.addEventListener('click', () => {
   if (captureMode === 'photo') {
     capturePhotoFrame();
+  } else if (!isRecording) {
+    startVideoRecording();
   } else {
-    if (!isRecording) {
-      startVideoRecording();
-    } else {
-      stopVideoRecording();
-    }
+    stopVideoRecording();
   }
 });
 
@@ -445,6 +594,42 @@ flipBtn.addEventListener('click', () => {
 });
 
 stopCamBtn.addEventListener('click', () => stopLiveCamera(true));
+
+// --- Orientation & Crop Controls ---
+orientButtons.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    orientationMode = btn.dataset.orient;
+    orientButtons.forEach((b) => b.classList.toggle('active', b === btn));
+    const active = getActiveItem();
+    syncViewfinderFrame(active ? active.bitmap : null);
+    renderCurrentPhoto();
+  });
+});
+
+function syncCropLabels() {
+  valZoom.textContent = `${cropState.zoom.toFixed(1)}x`;
+  valPanX.textContent = `${Math.round(cropState.panX * 100)}%`;
+  valPanY.textContent = `${Math.round(cropState.panY * 100)}%`;
+}
+
+[cropZoomSlider, cropPanXSlider, cropPanYSlider].forEach((slider) => {
+  slider.addEventListener('input', () => {
+    cropState.zoom = Number(cropZoomSlider.value) / 100;
+    cropState.panX = Number(cropPanXSlider.value) / 100;
+    cropState.panY = Number(cropPanYSlider.value) / 100;
+    syncCropLabels();
+    renderCurrentPhoto();
+  });
+});
+
+resetCropBtn.addEventListener('click', () => {
+  cropState = { zoom: 1.0, panX: 0, panY: 0 };
+  cropZoomSlider.value = 100;
+  cropPanXSlider.value = 0;
+  cropPanYSlider.value = 0;
+  syncCropLabels();
+  renderCurrentPhoto();
+});
 
 // --- UI & Presets ---
 function updateUI() {
@@ -478,7 +663,7 @@ function selectCamera(key) {
   activePresetKey = key;
   settings = { ...preset };
   updateUI();
-  if (currentBitmap) renderImage();
+  renderCurrentPhoto();
 }
 
 presetButtons.forEach((btn) => {
@@ -490,60 +675,59 @@ Object.keys(sliders).forEach((key) => {
     settings[key] = Number(sliders[key].value);
     settings.mode = 'MANUAL · CUSTOM';
     updateUI();
-    if (currentBitmap) renderImage();
+    renderCurrentPhoto();
   });
 });
 
 dateCheckbox.addEventListener('input', () => {
-  if (currentBitmap) renderImage();
+  renderCurrentPhoto();
 });
 
 uploadInput.addEventListener('change', async (e) => {
-  const file = e.target.files[0];
-  if (!file) return;
-
-  stopLiveCamera(false);
-  lastVideoBlob = null;
-  currentBitmap = await createImageBitmap(file);
-  placeholder.style.display = 'none';
-  canvas.style.display = 'block';
-  saveBtn.disabled = false;
-
-  renderImage();
+  await addFilesToQueue(e.target.files);
+  e.target.value = '';
 });
 
-// --- Image Processing Pipeline ---
-function renderImage(options = {}) {
-  if (!currentBitmap) return;
+// --- Core Rendering Function onto Any Canvas ---
+function renderBitmapToCanvas(bitmap, targetCanvas, options = {}) {
+  if (!bitmap) return;
 
+  const tCtx = targetCanvas.getContext('2d', { willReadFrequently: true });
   const flashBoost = Boolean(options.flashBoost);
   const effectiveExposure = settings.exposure + (flashBoost ? 14 : 0);
   const effectiveContrast = settings.contrast + (flashBoost ? 10 : 0);
   const effectiveBloom = Math.min(100, settings.bloom + (flashBoost ? 22 : 0));
 
-  const targetW = 1600;
-  const targetH = 1200;
-  canvas.width = targetW;
-  canvas.height = targetH;
+  const { width: targetW, height: targetH } = getEffectiveDimensions(bitmap);
+  targetCanvas.width = targetW;
+  targetCanvas.height = targetH;
 
-  // 4:3 Center Crop
-  const srcRatio = currentBitmap.width / currentBitmap.height;
+  // Aspect ratio crop + Zoom + Pan X/Y
+  const srcRatio = bitmap.width / bitmap.height;
   const dstRatio = targetW / targetH;
-  let sx = 0, sy = 0, sWidth = currentBitmap.width, sHeight = currentBitmap.height;
+  let baseW = bitmap.width;
+  let baseH = bitmap.height;
 
   if (srcRatio > dstRatio) {
-    sWidth = currentBitmap.height * dstRatio;
-    sx = (currentBitmap.width - sWidth) / 2;
+    baseW = bitmap.height * dstRatio;
   } else {
-    sHeight = currentBitmap.width / dstRatio;
-    sy = (currentBitmap.height - sHeight) / 2;
+    baseH = bitmap.width / dstRatio;
   }
+
+  const sWidth = baseW / cropState.zoom;
+  const sHeight = baseH / cropState.zoom;
+
+  const maxOffsetX = Math.max(0, (bitmap.width - sWidth) / 2);
+  const maxOffsetY = Math.max(0, (bitmap.height - sHeight) / 2);
+
+  const sx = (bitmap.width - sWidth) / 2 + cropState.panX * maxOffsetX;
+  const sy = (bitmap.height - sHeight) / 2 + cropState.panY * maxOffsetY;
 
   // 1. Exposure, Contrast & Saturation
   const brightnessPct = 100 + effectiveExposure;
-  ctx.filter = `brightness(${brightnessPct}%) contrast(${effectiveContrast}%) saturate(${settings.saturation}%)`;
-  ctx.drawImage(currentBitmap, sx, sy, sWidth, sHeight, 0, 0, targetW, targetH);
-  ctx.filter = 'none';
+  tCtx.filter = `brightness(${brightnessPct}%) contrast(${effectiveContrast}%) saturate(${settings.saturation}%)`;
+  tCtx.drawImage(bitmap, sx, sy, sWidth, sHeight, 0, 0, targetW, targetH);
+  tCtx.filter = 'none';
 
   // 2. Clarity
   if (settings.clarity !== 0) {
@@ -552,17 +736,17 @@ function renderImage(options = {}) {
     clarityCanvas.height = targetH;
     const cCtx = clarityCanvas.getContext('2d');
     cCtx.filter = 'blur(8px)';
-    cCtx.drawImage(canvas, 0, 0);
+    cCtx.drawImage(targetCanvas, 0, 0);
 
-    ctx.save();
-    ctx.globalAlpha = Math.min(Math.abs(settings.clarity) / 100, 0.45);
-    ctx.globalCompositeOperation = settings.clarity > 0 ? 'overlay' : 'soft-light';
-    ctx.drawImage(clarityCanvas, 0, 0);
-    ctx.restore();
+    tCtx.save();
+    tCtx.globalAlpha = Math.min(Math.abs(settings.clarity) / 100, 0.45);
+    tCtx.globalCompositeOperation = settings.clarity > 0 ? 'overlay' : 'soft-light';
+    tCtx.drawImage(clarityCanvas, 0, 0);
+    tCtx.restore();
   }
 
-  // 3. Pixel-level Pass: Warmth, Shadow Tint & CCD Noise
-  const imgData = ctx.getImageData(0, 0, targetW, targetH);
+  // 3. Warmth, Shadow Tint & CCD Noise
+  const imgData = tCtx.getImageData(0, 0, targetW, targetH);
   const data = imgData.data;
   const warmthShift = settings.warmth * 0.55;
   const noiseStrength = settings.noise * 0.65;
@@ -591,7 +775,7 @@ function renderImage(options = {}) {
     data[i + 1] = g;
     data[i + 2] = b;
   }
-  ctx.putImageData(imgData, 0, 0);
+  tCtx.putImageData(imgData, 0, 0);
 
   // 4. Highlight Bloom
   const bloomAmount = effectiveBloom / 100;
@@ -602,24 +786,25 @@ function renderImage(options = {}) {
     const bCtx = bloomCanvas.getContext('2d');
 
     bCtx.filter = 'brightness(128%) contrast(165%) blur(18px)';
-    bCtx.drawImage(canvas, 0, 0);
+    bCtx.drawImage(targetCanvas, 0, 0);
 
-    ctx.save();
-    ctx.globalAlpha = bloomAmount * 0.62;
-    ctx.globalCompositeOperation = 'screen';
-    ctx.drawImage(bloomCanvas, 0, 0);
-    ctx.restore();
+    tCtx.save();
+    tCtx.globalAlpha = bloomAmount * 0.62;
+    tCtx.globalCompositeOperation = 'screen';
+    tCtx.drawImage(bloomCanvas, 0, 0);
+    tCtx.restore();
   }
 
   // 5. Lens Vignette
-  const gradient = ctx.createRadialGradient(
-    targetW / 2, targetH / 2, targetW * 0.34,
-    targetW / 2, targetH / 2, targetW * 0.76
+  const maxDim = Math.max(targetW, targetH);
+  const gradient = tCtx.createRadialGradient(
+    targetW / 2, targetH / 2, maxDim * 0.34,
+    targetW / 2, targetH / 2, maxDim * 0.76
   );
   gradient.addColorStop(0, 'rgba(0,0,0,0)');
   gradient.addColorStop(1, `rgba(0,0,0,${settings.vignette || 0.32})`);
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, targetW, targetH);
+  tCtx.fillStyle = gradient;
+  tCtx.fillRect(0, 0, targetW, targetH);
 
   // 6. Retro Date Stamp
   if (dateCheckbox.checked) {
@@ -629,50 +814,102 @@ function renderImage(options = {}) {
     const dd = String(now.getDate()).padStart(2, '0');
     const stamp = `'${yy}  ${mm}  ${dd}`;
 
-    ctx.save();
-    ctx.font = 'bold 42px "Courier New", monospace';
-    ctx.fillStyle = '#ff6a00';
-    ctx.shadowColor = '#ff2a00';
-    ctx.shadowBlur = 10;
-    ctx.textAlign = 'right';
-    ctx.fillText(stamp, targetW - 55, targetH - 45);
-    ctx.restore();
+    tCtx.save();
+    tCtx.font = 'bold 42px "Courier New", monospace';
+    tCtx.fillStyle = '#ff6a00';
+    tCtx.shadowColor = '#ff2a00';
+    tCtx.shadowBlur = 10;
+    tCtx.textAlign = 'right';
+    tCtx.fillText(stamp, targetW - 55, targetH - 45);
+    tCtx.restore();
   }
 }
 
-// --- Export / Save (Photo or Video) ---
-async function shareOrDownloadBlob(blob, filename) {
-  const file = new File([blob], filename, { type: blob.type });
+function renderCurrentPhoto(options = {}) {
+  const active = getActiveItem();
+  if (!active) return;
+  syncViewfinderFrame(active.bitmap);
+  renderBitmapToCanvas(active.bitmap, canvas, options);
+}
 
-  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+// --- Single & Batch Export ---
+function canvasToBlobAsync(targetCanvas, quality) {
+  return new Promise((resolve) => {
+    targetCanvas.toBlob((blob) => resolve(blob), 'image/jpeg', quality);
+  });
+}
+
+async function exportFiles(files) {
+  if (!files.length) return;
+
+  if (navigator.canShare && navigator.canShare({ files })) {
     try {
-      await navigator.share({ files: [file] });
+      await navigator.share({ files });
       return;
     } catch (err) {
       if (err.name === 'AbortError') return;
     }
   }
 
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
+  for (const file of files) {
+    const url = URL.createObjectURL(file);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = file.name;
+    a.click();
+    URL.revokeObjectURL(url);
+    await new Promise((r) => setTimeout(r, 120));
+  }
 }
 
-saveBtn.addEventListener('click', () => {
+saveBtn.addEventListener('click', async () => {
   if (lastVideoBlob) {
     const ext = lastVideoBlob.type.includes('webm') ? 'webm' : 'mp4';
-    shareOrDownloadBlob(lastVideoBlob, `${settings.brand}_${Date.now()}.${ext}`);
+    const videoFile = new File([lastVideoBlob], `${settings.brand}_${Date.now()}.${ext}`, {
+      type: lastVideoBlob.type
+    });
+    await exportFiles([videoFile]);
     return;
   }
 
-  if (!currentBitmap) return;
-  canvas.toBlob((blob) => {
-    if (!blob) return;
-    shareOrDownloadBlob(blob, `${settings.brand}_${Date.now()}.jpg`);
-  }, 'image/jpeg', settings.jpegQuality || 0.74);
+  if (!photoQueue.length) return;
+
+  saveBtn.disabled = true;
+  const originalLabel = saveBtn.textContent;
+
+  try {
+    if (photoQueue.length === 1) {
+      const item = photoQueue[0];
+      const workCanvas = document.createElement('canvas');
+      renderBitmapToCanvas(item.bitmap, workCanvas);
+      const blob = await canvasToBlobAsync(workCanvas, settings.jpegQuality || 0.74);
+      if (blob) {
+        const file = new File([blob], `${settings.brand}_${item.name}.jpg`, { type: 'image/jpeg' });
+        await exportFiles([file]);
+      }
+    } else {
+      const exportedFiles = [];
+      for (let i = 0; i < photoQueue.length; i++) {
+        saveBtn.textContent = `Save ${i + 1}/${photoQueue.length}...`;
+        const item = photoQueue[i];
+        const workCanvas = document.createElement('canvas');
+        renderBitmapToCanvas(item.bitmap, workCanvas);
+        const blob = await canvasToBlobAsync(workCanvas, settings.jpegQuality || 0.74);
+        if (blob) {
+          exportedFiles.push(
+            new File([blob], `${settings.brand}_${String(i + 1).padStart(2, '0')}_${item.name}.jpg`, {
+              type: 'image/jpeg'
+            })
+          );
+        }
+      }
+      await exportFiles(exportedFiles);
+    }
+  } finally {
+    saveBtn.textContent = originalLabel;
+    saveBtn.disabled = false;
+  }
 });
 
+syncCropLabels();
 updateUI();
