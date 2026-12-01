@@ -1,0 +1,333 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif;
+}
+
+html, body {
+  min-height: 100%;
+  overscroll-behavior: none;
+  background-color: #0e0e10;
+  color: #eeeeee;
+}
+
+body {
+  display: flex;
+  justify-content: center;
+  padding-top: max(12px, env(safe-area-inset-top));
+  padding-bottom: max(14px, env(safe-area-inset-bottom));
+  padding-left: max(12px, env(safe-area-inset-left));
+  padding-right: max(12px, env(safe-area-inset-right));
+}
+
+.app-shell {
+  width: 100%;
+  max-width: 440px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Presets Bar */
+.presets-bar {
+  display: flex;
+  gap: 7px;
+  overflow-x: auto;
+  padding: 2px 0;
+  scrollbar-width: none;
+}
+
+.presets-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.preset-chip {
+  flex: 0 0 auto;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid #2e2e32;
+  background: #1a1a1e;
+  color: #c7c7cc;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.preset-chip.active {
+  background: #ff9f0a;
+  color: #000000;
+  border-color: #ff9f0a;
+}
+
+/* Βασικό Σώμα & Πλαίσιο Μηχανής */
+.camera-chassis {
+  border-radius: 18px;
+  padding: 12px 14px 11px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55), inset 0 1px 1px rgba(255, 255, 255, 0.35);
+  transition: all 0.25s ease;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.chassis-top, .chassis-bottom {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  letter-spacing: 0.6px;
+}
+
+.chassis-top {
+  margin-bottom: 8px;
+}
+
+.chassis-bottom {
+  margin-top: 8px;
+  opacity: 0.85;
+  font-size: 10px;
+}
+
+.brand-group {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.cam-brand {
+  font-weight: 800;
+  font-size: 13px;
+  letter-spacing: 1.2px;
+}
+
+.cam-model {
+  font-size: 10px;
+  opacity: 0.8;
+  font-weight: 600;
+}
+
+.status-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rec-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #30d158;
+  box-shadow: 0 0 6px #30d158;
+  transition: all 0.2s ease;
+}
+
+.rec-dot.live-rec {
+  background: #ff3b30;
+  box-shadow: 0 0 8px #ff3b30;
+}
+
+.cam-spec {
+  font-weight: 700;
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.25);
+}
+
+.bezel-inner {
+  background: #0a0a0c;
+  padding: 6px;
+  border-radius: 12px;
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.85);
+}
+
+.viewfinder {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  background: #050505;
+  border-radius: 7px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#live-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: none;
+}
+
+#live-video.mirrored {
+  transform: scaleX(-1);
+}
+
+canvas {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: none;
+}
+
+#placeholder {
+  color: #77777a;
+  font-size: 13px;
+  text-align: center;
+  padding: 20px;
+}
+
+/* Live Camera Controls */
+.live-controls {
+  display: flex;
+  gap: 8px;
+}
+
+.live-controls[hidden] {
+  display: none;
+}
+
+/* 1. Canon PowerShot SD1000 */
+.theme-canon {
+  background: linear-gradient(145deg, #d7d9dd 0%, #aeb2b8 50%, #c8ccd1 100%);
+  color: #1c1c1e;
+}
+.theme-canon .cam-spec { background: #1c1c1e; color: #ff9f0a; }
+
+/* 2. Sony Cyber-shot DSC-T9 */
+.theme-sony {
+  background: linear-gradient(145deg, #27272b 0%, #101012 55%, #1f1f24 100%);
+  color: #f2f2f7;
+  border-color: #48484a;
+}
+.theme-sony .cam-brand { color: #e5c158; }
+.theme-sony .cam-spec { background: #e5c158; color: #000000; }
+
+/* 3. Fujifilm FinePix F30 */
+.theme-fuji {
+  background: linear-gradient(145deg, #dfd7c8 0%, #b8ae9c 55%, #cfc6b4 100%);
+  color: #1e241e;
+}
+.theme-fuji .cam-spec { background: #1b6e3c; color: #ffffff; }
+
+/* 4. Nikon Coolpix S200 */
+.theme-nikon {
+  background: linear-gradient(145deg, #c7cbd1 0%, #8e939b 60%, #b3b7be 100%);
+  color: #141416;
+}
+.theme-nikon .cam-spec { background: #d62828; color: #ffffff; }
+
+/* 5. Casio Exilim EX-Z75 */
+.theme-casio {
+  background: linear-gradient(145deg, #f5f5f7 0%, #dcdce2 60%, #ededf0 100%);
+  color: #1d1d1f;
+}
+.theme-casio .cam-spec { background: #007aff; color: #ffffff; }
+
+/* 6. Olympus Stylus 710 */
+.theme-olympus {
+  background: linear-gradient(145deg, #cfd6de 0%, #8c96a4 55%, #b5bec9 100%);
+  color: #121820;
+  border-color: rgba(255, 255, 255, 0.35);
+}
+.theme-olympus .cam-spec { background: #1d4ed8; color: #ffffff; }
+
+/* 7. Kodak EasyShare C330 */
+.theme-kodak {
+  background: linear-gradient(145deg, #2b2927 0%, #141312 58%, #22201e 100%);
+  color: #f5f3ef;
+  border-color: #eab308;
+}
+.theme-kodak .cam-brand { color: #facc15; }
+.theme-kodak .cam-spec { background: #dc2626; color: #ffffff; }
+
+/* Sliders Grid */
+.controls {
+  background: #18181b;
+  border: 1px solid #2a2a2e;
+  padding: 12px;
+  border-radius: 14px;
+}
+
+.controls-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 14px;
+}
+
+.control-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: #d1d1d6;
+}
+
+.label-head {
+  display: flex;
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+}
+
+.label-head span:last-child {
+  color: #ff9f0a;
+  font-weight: 600;
+}
+
+input[type="range"] {
+  width: 100%;
+  accent-color: #ff9f0a;
+  height: 18px;
+}
+
+.checkbox-item {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 8px;
+}
+
+input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  accent-color: #ff9f0a;
+}
+
+/* Action Buttons */
+.actions {
+  display: flex;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.btn {
+  flex: 1;
+  padding: 13px 10px;
+  border-radius: 12px;
+  border: none;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+}
+
+.live-btn { background: #30d158; color: #000000; }
+.primary { background: #ff9f0a; color: #000000; }
+.secondary { background: #2c2c2e; color: #ffffff; }
+.secondary:disabled { opacity: 0.35; cursor: not-allowed; }
+
+.shutter {
+  flex: 1.4;
+  background: #ff3b30;
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.ghost {
+  background: #242428;
+  color: #f2f2f7;
+  border: 1px solid #3a3a3e;
+}

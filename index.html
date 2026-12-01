@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Digicam" />
+  <meta name="theme-color" content="#0e0e10" />
+  <title>Digicam Studio</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icon-180.png" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Επιλογή Μοντέλου Κάμερας -->
+    <section class="presets-bar" id="presets-bar" aria-label="Μοντέλα Κάμερας">
+      <button type="button" class="preset-chip active" data-preset="canon_sd1000">Canon SD1000</button>
+      <button type="button" class="preset-chip" data-preset="sony_t9">Sony DSC-T9</button>
+      <button type="button" class="preset-chip" data-preset="fuji_f30">Fuji FinePix F30</button>
+      <button type="button" class="preset-chip" data-preset="nikon_s200">Nikon Coolpix</button>
+      <button type="button" class="preset-chip" data-preset="casio_z75">Casio Exilim</button>
+      <button type="button" class="preset-chip" data-preset="olympus_710">Olympus Stylus 710</button>
+      <button type="button" class="preset-chip" data-preset="kodak_c330">Kodak EasyShare C330</button>
+    </section>
+
+    <!-- Πλαίσιο Μηχανής -->
+    <div class="camera-chassis theme-canon" id="camera-chassis">
+      <div class="chassis-top">
+        <div class="brand-group">
+          <span class="cam-brand" id="cam-brand">CANON</span>
+          <span class="cam-model" id="cam-model">DIGITAL IXUS 70 // SD1000</span>
+        </div>
+        <div class="status-group">
+          <span class="rec-dot" id="rec-dot"></span>
+          <span class="cam-spec" id="cam-spec">7.1MP CCD</span>
+        </div>
+      </div>
+
+      <div class="bezel-inner">
+        <main class="viewfinder">
+          <video id="live-video" playsinline autoplay muted></video>
+          <canvas id="canvas"></canvas>
+          <p id="placeholder">Πάτα «Live Κάμερα» ή «Φωτογραφία» για λήψη</p>
+        </main>
+      </div>
+
+      <div class="chassis-bottom">
+        <span class="lens-info" id="lens-info">CANON ZOOM LENS 3x 5.8-17.4mm 1:2.8-4.9</span>
+        <span class="mode-pill" id="mode-pill">AUTO · WARM CCD</span>
+      </div>
+    </div>
+
+    <!-- Κουμπιά ελέγχου όταν είναι ενεργή η Live Κάμερα -->
+    <section class="live-controls" id="live-controls" hidden>
+      <button type="button" id="snap-btn" class="btn shutter">Λήψη Φωτό</button>
+      <button type="button" id="flip-btn" class="btn ghost">Πίσω/Μπροστά</button>
+      <button type="button" id="stop-cam-btn" class="btn ghost">Κλείσιμο</button>
+    </section>
+
+    <!-- Αναλυτικές Ρυθμίσεις Εικόνας -->
+    <section class="controls">
+      <div class="controls-grid">
+        <label class="control-item">
+          <div class="label-head"><span>Exposure</span><span id="val-exposure">+0.4</span></div>
+          <input type="range" id="exposure" min="-40" max="40" value="8" />
+        </label>
+        <label class="control-item">
+          <div class="label-head"><span>Contrast</span><span id="val-contrast">114</span></div>
+          <input type="range" id="contrast" min="80" max="155" value="114" />
+        </label>
+        <label class="control-item">
+          <div class="label-head"><span>Clarity</span><span id="val-clarity">+15</span></div>
+          <input type="range" id="clarity" min="-30" max="60" value="15" />
+        </label>
+        <label class="control-item">
+          <div class="label-head"><span>Saturation</span><span id="val-saturation">118%</span></div>
+          <input type="range" id="saturation" min="60" max="160" value="118" />
+        </label>
+        <label class="control-item">
+          <div class="label-head"><span>Warmth</span><span id="val-warmth">+18</span></div>
+          <input type="range" id="warmth" min="-40" max="40" value="18" />
+        </label>
+        <label class="control-item">
+          <div class="label-head"><span>Bloom</span><span id="val-bloom">32</span></div>
+          <input type="range" id="bloom" min="0" max="100" value="32" />
+        </label>
+        <label class="control-item">
+          <div class="label-head"><span>CCD Noise</span><span id="val-noise">16</span></div>
+          <input type="range" id="noise" min="0" max="70" value="16" />
+        </label>
+        <label class="control-item checkbox-item">
+          <span>Date Stamp</span>
+          <input type="checkbox" id="datestamp" checked />
+        </label>
+      </div>
+    </section>
+
+    <footer class="actions">
+      <button type="button" id="live-cam-btn" class="btn live-btn">Live Κάμερα</button>
+      <label class="btn primary">
+        Φωτογραφία
+        <input type="file" id="upload" accept="image/*" hidden />
+      </label>
+      <button type="button" id="save-btn" class="btn secondary" disabled>Αποθήκευση</button>
+    </footer>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,8 @@
+{
+  "name": "Digicam Studio",
+  "short_name": "Digicam",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0e0e10",
+  "theme_color": "#0e0e10"
+}
