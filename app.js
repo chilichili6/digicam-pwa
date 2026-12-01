@@ -8,6 +8,18 @@ const saveBtn = document.getElementById('save-btn');
 const presetButtons = document.querySelectorAll('.preset-chip');
 const screenFlashOverlay = document.getElementById('screen-flash-overlay');
 
+// Επαναχρησιμοποιούμενοι βοηθητικοί καμβάδες για γρηγορότερο rendering χωρίς allocation overhead
+const workCanvas = document.createElement('canvas');
+const workCtx = workCanvas.getContext('2d', { willReadFrequently: true });
+const clarityCanvas = document.createElement('canvas');
+const clarityCtx = clarityCanvas.getContext('2d');
+const bloomCanvas = document.createElement('canvas');
+const bloomCtx = bloomCanvas.getContext('2d');
+const thumbCanvas = document.createElement('canvas');
+thumbCanvas.width = 96;
+thumbCanvas.height = 96;
+const thumbCtx = thumbCanvas.getContext('2d');
+
 // Batch UI
 const batchBar = document.getElementById('batch-bar');
 const batchInfo = document.getElementById('batch-info');
@@ -71,12 +83,10 @@ const valLabels = {
 
 const dateCheckbox = document.getElementById('datestamp');
 
-// Queue state: array of { bitmap, thumbUrl, name }
 let photoQueue = [];
 let activeQueueIndex = -1;
 let lastVideoBlob = null;
 
-// Camera & recording state
 let mediaStream = null;
 let facingMode = 'environment';
 let captureMode = 'photo';
@@ -89,12 +99,11 @@ let isRecording = false;
 let recordStartTime = 0;
 let timerInterval = null;
 
-// Framing state
-let orientationMode = 'landscape'; // 'landscape' | 'portrait' | 'auto'
+let orientationMode = 'landscape';
 let cropState = {
   zoom: 1.0,
-  panX: 0, // -1 .. +1
-  panY: 0  // -1 .. +1
+  panX: 0,
+  panY: 0
 };
 
 const CAMERA_PRESETS = {
@@ -257,14 +266,10 @@ function syncViewfinderFrame(bitmap) {
   viewfinder.classList.toggle('portrait-frame', isPortrait);
 }
 
-// --- Batch Queue Management ---
 function makeThumbnail(bitmap) {
-  const tCanvas = document.createElement('canvas');
-  tCanvas.width = 96;
-  tCanvas.height = 96;
-  const tCtx = tCanvas.getContext('2d');
-  tCtx.drawImage(bitmap, 0, 0, 96, 96);
-  return tCanvas.toDataURL('image/jpeg', 0.7);
+  thumbCtx.clearRect(0, 0, 96, 96);
+  thumbCtx.drawImage(bitmap, 0, 0, 96, 96);
+  return thumbCanvas.toDataURL('image/jpeg', 0.7);
 }
 
 async function addFilesToQueue(fileList) {
@@ -275,14 +280,15 @@ async function addFilesToQueue(fileList) {
   lastVideoBlob = null;
 
   const firstNewIndex = photoQueue.length;
+  const loadedBitmaps = await Promise.all(files.map((f) => createImageBitmap(f)));
 
-  for (const file of files) {
-    const bitmap = await createImageBitmap(file);
+  for (let i = 0; i < files.length; i++) {
+    const bitmap = loadedBitmaps[i];
     const thumbUrl = makeThumbnail(bitmap);
     photoQueue.push({
       bitmap,
       thumbUrl,
-      name: file.name.replace(/\.[^/.]+$/, '') || 'DIGI'
+      name: files[i].name.replace(/\.[^/.]+$/, '') || 'DIGI'
     });
   }
 
@@ -347,7 +353,6 @@ clearBatchBtn.addEventListener('click', () => {
   renderBatchUI();
 });
 
-// --- Screen Flash & Timer ---
 function triggerScreenFlash() {
   screenFlashOverlay.classList.add('active');
   setTimeout(() => {
@@ -386,7 +391,6 @@ function stopTimer() {
   shutterBtn.textContent = captureMode === 'video' ? 'Έναρξη REC' : 'Λήψη Φωτό';
 }
 
-// --- Live Camera & Video ---
 async function startLiveCamera() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     alert('Η live κάμερα απαιτεί HTTPS ή υποστηριζόμενο browser.');
@@ -459,18 +463,17 @@ async function capturePhotoFrame() {
     await new Promise((r) => setTimeout(r, 110));
   }
 
-  const snapCanvas = document.createElement('canvas');
-  snapCanvas.width = liveVideo.videoWidth;
-  snapCanvas.height = liveVideo.videoHeight;
-  const sCtx = snapCanvas.getContext('2d');
-
+  workCanvas.width = liveVideo.videoWidth;
+  workCanvas.height = liveVideo.videoHeight;
+  workCtx.save();
   if (facingMode === 'user') {
-    sCtx.translate(snapCanvas.width, 0);
-    sCtx.scale(-1, 1);
+    workCtx.translate(workCanvas.width, 0);
+    workCtx.scale(-1, 1);
   }
-  sCtx.drawImage(liveVideo, 0, 0, snapCanvas.width, snapCanvas.height);
+  workCtx.drawImage(liveVideo, 0, 0, workCanvas.width, workCanvas.height);
+  workCtx.restore();
 
-  const blob = await new Promise((resolve) => snapCanvas.toBlob(resolve, 'image/jpeg', 0.92));
+  const blob = await new Promise((resolve) => workCanvas.toBlob(resolve, 'image/jpeg', 0.92));
   stopLiveCamera(false);
 
   if (blob) {
@@ -595,7 +598,6 @@ flipBtn.addEventListener('click', () => {
 
 stopCamBtn.addEventListener('click', () => stopLiveCamera(true));
 
-// --- Orientation & Crop Controls ---
 orientButtons.forEach((btn) => {
   btn.addEventListener('click', () => {
     orientationMode = btn.dataset.orient;
@@ -631,7 +633,6 @@ resetCropBtn.addEventListener('click', () => {
   renderCurrentPhoto();
 });
 
-// --- UI & Presets ---
 function updateUI() {
   chassis.className = `camera-chassis ${settings.themeClass}`;
   camBrand.textContent = settings.brand;
@@ -688,7 +689,6 @@ uploadInput.addEventListener('change', async (e) => {
   e.target.value = '';
 });
 
-// --- Core Rendering Function onto Any Canvas ---
 function renderBitmapToCanvas(bitmap, targetCanvas, options = {}) {
   if (!bitmap) return;
 
@@ -702,7 +702,6 @@ function renderBitmapToCanvas(bitmap, targetCanvas, options = {}) {
   targetCanvas.width = targetW;
   targetCanvas.height = targetH;
 
-  // Aspect ratio crop + Zoom + Pan X/Y
   const srcRatio = bitmap.width / bitmap.height;
   const dstRatio = targetW / targetH;
   let baseW = bitmap.width;
@@ -723,20 +722,16 @@ function renderBitmapToCanvas(bitmap, targetCanvas, options = {}) {
   const sx = (bitmap.width - sWidth) / 2 + cropState.panX * maxOffsetX;
   const sy = (bitmap.height - sHeight) / 2 + cropState.panY * maxOffsetY;
 
-  // 1. Exposure, Contrast & Saturation
   const brightnessPct = 100 + effectiveExposure;
   tCtx.filter = `brightness(${brightnessPct}%) contrast(${effectiveContrast}%) saturate(${settings.saturation}%)`;
   tCtx.drawImage(bitmap, sx, sy, sWidth, sHeight, 0, 0, targetW, targetH);
   tCtx.filter = 'none';
 
-  // 2. Clarity
   if (settings.clarity !== 0) {
-    const clarityCanvas = document.createElement('canvas');
     clarityCanvas.width = targetW;
     clarityCanvas.height = targetH;
-    const cCtx = clarityCanvas.getContext('2d');
-    cCtx.filter = 'blur(8px)';
-    cCtx.drawImage(targetCanvas, 0, 0);
+    clarityCtx.filter = 'blur(8px)';
+    clarityCtx.drawImage(targetCanvas, 0, 0);
 
     tCtx.save();
     tCtx.globalAlpha = Math.min(Math.abs(settings.clarity) / 100, 0.45);
@@ -745,7 +740,6 @@ function renderBitmapToCanvas(bitmap, targetCanvas, options = {}) {
     tCtx.restore();
   }
 
-  // 3. Warmth, Shadow Tint & CCD Noise
   const imgData = tCtx.getImageData(0, 0, targetW, targetH);
   const data = imgData.data;
   const warmthShift = settings.warmth * 0.55;
@@ -753,40 +747,36 @@ function renderBitmapToCanvas(bitmap, targetCanvas, options = {}) {
   const [stR, stG, stB] = settings.shadowTint || [0, 0, 0];
 
   for (let i = 0; i < data.length; i += 4) {
-    let r = data[i];
-    let g = data[i + 1];
-    let b = data[i + 2];
+    const r = data[i];
+    const g = data[i + 1];
+    const b = data[i + 2];
 
     const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
     const shadowWeight = Math.pow(1 - lum, 1.8);
 
-    r += warmthShift + stR * shadowWeight;
-    g += stG * shadowWeight;
-    b -= warmthShift - stB * shadowWeight;
+    let nr = r + warmthShift + stR * shadowWeight;
+    let ng = g + stG * shadowWeight;
+    let nb = b - warmthShift + stB * shadowWeight;
 
     if (noiseStrength > 0) {
       const nScale = noiseStrength * (0.35 + shadowWeight * 0.9);
-      r += (Math.random() - 0.5) * nScale;
-      g += (Math.random() - 0.5) * nScale * 0.85;
-      b += (Math.random() - 0.5) * nScale * 1.1;
+      nr += (Math.random() - 0.5) * nScale;
+      ng += (Math.random() - 0.5) * nScale * 0.85;
+      nb += (Math.random() - 0.5) * nScale * 1.1;
     }
 
-    data[i] = r;
-    data[i + 1] = g;
-    data[i + 2] = b;
+    data[i] = nr;
+    data[i + 1] = ng;
+    data[i + 2] = nb;
   }
   tCtx.putImageData(imgData, 0, 0);
 
-  // 4. Highlight Bloom
   const bloomAmount = effectiveBloom / 100;
   if (bloomAmount > 0) {
-    const bloomCanvas = document.createElement('canvas');
     bloomCanvas.width = targetW;
     bloomCanvas.height = targetH;
-    const bCtx = bloomCanvas.getContext('2d');
-
-    bCtx.filter = 'brightness(128%) contrast(165%) blur(18px)';
-    bCtx.drawImage(targetCanvas, 0, 0);
+    bloomCtx.filter = 'brightness(128%) contrast(165%) blur(18px)';
+    bloomCtx.drawImage(targetCanvas, 0, 0);
 
     tCtx.save();
     tCtx.globalAlpha = bloomAmount * 0.62;
@@ -795,7 +785,6 @@ function renderBitmapToCanvas(bitmap, targetCanvas, options = {}) {
     tCtx.restore();
   }
 
-  // 5. Lens Vignette
   const maxDim = Math.max(targetW, targetH);
   const gradient = tCtx.createRadialGradient(
     targetW / 2, targetH / 2, maxDim * 0.34,
@@ -806,7 +795,6 @@ function renderBitmapToCanvas(bitmap, targetCanvas, options = {}) {
   tCtx.fillStyle = gradient;
   tCtx.fillRect(0, 0, targetW, targetH);
 
-  // 6. Retro Date Stamp
   if (dateCheckbox.checked) {
     const now = new Date();
     const yy = String(now.getFullYear()).slice(-2);
@@ -832,7 +820,6 @@ function renderCurrentPhoto(options = {}) {
   renderBitmapToCanvas(active.bitmap, canvas, options);
 }
 
-// --- Single & Batch Export ---
 function canvasToBlobAsync(targetCanvas, quality) {
   return new Promise((resolve) => {
     targetCanvas.toBlob((blob) => resolve(blob), 'image/jpeg', quality);
@@ -880,7 +867,6 @@ saveBtn.addEventListener('click', async () => {
   try {
     if (photoQueue.length === 1) {
       const item = photoQueue[0];
-      const workCanvas = document.createElement('canvas');
       renderBitmapToCanvas(item.bitmap, workCanvas);
       const blob = await canvasToBlobAsync(workCanvas, settings.jpegQuality || 0.74);
       if (blob) {
@@ -892,7 +878,6 @@ saveBtn.addEventListener('click', async () => {
       for (let i = 0; i < photoQueue.length; i++) {
         saveBtn.textContent = `Save ${i + 1}/${photoQueue.length}...`;
         const item = photoQueue[i];
-        const workCanvas = document.createElement('canvas');
         renderBitmapToCanvas(item.bitmap, workCanvas);
         const blob = await canvasToBlobAsync(workCanvas, settings.jpegQuality || 0.74);
         if (blob) {

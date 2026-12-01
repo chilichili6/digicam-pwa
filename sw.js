@@ -1,4 +1,4 @@
-const CACHE_NAME = 'digicam-v7';
+const CACHE_NAME = 'digicam-v9';
 const ASSETS = [
   './',
   './index.html',
