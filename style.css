@@ -308,6 +308,47 @@ canvas {
 .theme-kodak .cam-spec { background: #dc2626; color: #ffffff; }
 .theme-kodak .lens-ring { border-color: #facc15; }
 
+/* 8. Summer Golden Hour - Sunlit Gold & Aegean Blue */
+.theme-summer {
+  background: linear-gradient(145deg, #fde68a 0%, #f59e0b 52%, #fbbf24 100%);
+  color: #1c1917;
+  border-color: rgba(255, 255, 255, 0.55);
+}
+.theme-summer .cam-brand { color: #0369a1; }
+.theme-summer .cam-spec { background: #0369a1; color: #ffffff; }
+.theme-summer .lens-ring { border-color: #ea580c; }
+
+
+/* 9. Kodak Gold 200 Film - Warm Amber & Vintage Bronze */
+.theme-kodak-gold {
+  background: linear-gradient(145deg, #3b2d1f 0%, #1c140d 55%, #2e2116 100%);
+  color: #fef3c7;
+  border-color: rgba(245, 158, 11, 0.55);
+}
+.theme-kodak-gold .cam-brand { color: #fbbf24; }
+.theme-kodak-gold .cam-spec { background: #b45309; color: #ffffff; }
+.theme-kodak-gold .lens-ring { border-color: #f59e0b; }
+
+/* 10. Coral Glow - Warm Coral & Soft Editorial Halation */
+.theme-coral-glow {
+  background: linear-gradient(145deg, #fecdd3 0%, #fb7185 52%, #fdba74 100%);
+  color: #1f1418;
+  border-color: rgba(255, 255, 255, 0.55);
+}
+.theme-coral-glow .cam-brand { color: #9f1239; }
+.theme-coral-glow .cam-spec { background: #be123c; color: #ffffff; }
+.theme-coral-glow .lens-ring { border-color: #e11d48; }
+
+/* 11. NYC City - Slate Steel & Manhattan Street */
+.theme-nyc-city {
+  background: linear-gradient(145deg, #334155 0%, #0f172a 55%, #1e293b 100%);
+  color: #f1f5f9;
+  border-color: rgba(148, 163, 184, 0.45);
+}
+.theme-nyc-city .cam-brand { color: #f8fafc; }
+.theme-nyc-city .cam-spec { background: #0284c7; color: #ffffff; }
+.theme-nyc-city .lens-ring { border-color: #38bdf8; }
+
 /* Batch Queue Bar */
 .batch-bar {
   background: #151519;
@@ -566,14 +607,15 @@ input[type="checkbox"] {
 }
 
 /* Bottom Camera Dock */
+/* Camera & Presets Grid (Χωρίς οριζόντιο slide) */
 .camera-dock {
   background: #151519;
   border: 1px solid #28282f;
   border-radius: 14px;
-  padding: 9px 11px;
+  padding: 11px 12px;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 8px;
 }
 
 .dock-title {
@@ -584,23 +626,22 @@ input[type="checkbox"] {
 }
 
 .presets-bar {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
   gap: 7px;
-  overflow-x: auto;
-  padding-bottom: 2px;
-  scrollbar-width: none;
 }
-.presets-bar::-webkit-scrollbar { display: none; }
 
 .preset-chip {
-  flex: 0 0 auto;
-  padding: 7px 12px;
-  border-radius: 999px;
+  width: 100%;
+  padding: 9px 6px;
+  border-radius: 10px;
   border: 1px solid #2e2e36;
   background: #1f1f25;
-  color: #d4d4d8;
-  font-size: 12px;
+  color: #e4e4e7;
+  font-size: 11px;
   font-weight: 600;
+  text-align: center;
+  line-height: 1.2;
   cursor: pointer;
   transition: all 0.15s ease;
 }
@@ -609,6 +650,7 @@ input[type="checkbox"] {
   background: #ff9f0a;
   color: #000000;
   border-color: #ff9f0a;
+  font-weight: 700;
 }
 
 /* Main Footer Actions */
